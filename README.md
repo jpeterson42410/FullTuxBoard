@@ -2,6 +2,8 @@
 
 Full-size ANSI + Numpad touchscreen virtual keyboard for **KDE Plasma 6 (Wayland)** — built for desktop touchscreens and all-in-one monitors, complete with a **Super-Tux** cape key, icon-first media/system row, 1-tap Copy & Paste, Numpad ↔ Arrow mode, and native KWin Wayland auto-popup.
 
+![FullTuxBoard KDE Plasma 6 Virtual Keyboard](screenshots/fulltuxboard-preview.png)
+
 ## Features
 
 - **Full-Size Desktop Layout:** Full ANSI keyboard + dedicated 4-column **Numpad** spanning your touchscreen comfortably — no cramped mobile layout stretched edge-to-edge.
@@ -9,7 +11,7 @@ Full-size ANSI + Numpad touchscreen virtual keyboard for **KDE Plasma 6 (Wayland
 - **Icon-First Top Row + `Fn` Toggle:**
   - **Default (1-tap):** `🔇 Mute`, `🔉 Vol-`, `🔊 Vol+`, `⏮ Prev`, `⏯ Play/Pause`, `⏭ Next`, `☀-` / `☀+` Brightness, `🔍` KRunner Search, `🌐` Browser, `📁` Files, `🔒` Lock Screen, plus **`📷 PrtSc`** (auto-hides keyboard before opening Spectacle so it never photobombs your capture!).
   - **Tap `Fn`:** Switches the top row to standard **`F1–F12`**.
-- **Top Bar Quick Actions:** 1-tap **`📋 Copy`** (`Ctrl+C`) and **`📥 Paste`** (`Ctrl+V`), **Dock / Float** toggle, **S / M / L** height presets, and live modifier/NumLock badges.
+- **Top Bar Quick Actions:** 1-tap **`📋 Copy`** (`Ctrl+C`, or `Shift+Copy` for `Ctrl+Shift+C`) and **`📥 Paste`** (reads directly from the desktop clipboard via `QClipboard` / `wl-paste` / Klipper and types via `/dev/uinput` so it works in browsers, apps, and terminals alike; falls back to `Ctrl+V` for images/Unicode/long clips), **Dock / Float** toggle, **S / M / L** height presets, and live modifier/NumLock badges.
 - **Numpad ↔ Arrow D-Pad + Calculator:**
   - **NumLock ON:** Dedicated `0–9`, `.`, `/`, `*`, `-`, `+`, `Enter`, plus **`🧮 Calc`** right above the numpad.
   - **NumLock OFF:** Transforms the Numpad into a highlighted **Arrow D-Pad** (`8=↑`, `4=←`, `6=→`, `2=↓`) + `Home`, `End`, `PgUp`, `PgDn`, `Ins`, `Del`.
