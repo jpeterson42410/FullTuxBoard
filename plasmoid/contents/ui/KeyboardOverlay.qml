@@ -20,6 +20,7 @@ Window {
     property bool backendOnline: false
     property string backendMode: "offline"
     property string backendError: ""
+    property string pasteStatus: ""
 
     signal keyTap(string code, bool isLetter)
     signal toggleMod(string modName)
@@ -294,7 +295,9 @@ Window {
                     Text {
                         id: pasteBarText
                         anchors.centerIn: parent
-                        text: "📥 Paste"
+                        text: overlay.pasteStatus === "Pasted"
+                              ? "✓ Pasted"
+                              : (overlay.pasteStatus === "Empty" ? "📥 Empty" : "📥 Paste")
                         color: pasteArea.pressed ? "#0b1120" : "#f0fdfa"
                         font.pixelSize: 12
                         font.weight: Font.Bold

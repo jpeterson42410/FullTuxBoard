@@ -22,6 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 47291
+DAEMON_VERSION = "1.1.0"
+MAX_DIRECT_TYPE_CHARS = 500
 
 # Linux input event constants (uapi/linux/input.h & uinput.h)
 EV_SYN = 0x00
@@ -67,6 +69,139 @@ KEYCODES = {
 }
 
 ALL_CODES = sorted(set(KEYCODES.values()))
+
+# Complete US-ANSI ASCII character map -> (keycode_int, needs_shift)
+def _build_ascii_keymap():
+    km = {
+        " ": (KEYCODES["SPACE"], False),
+        "\t": (KEYCODES["TAB"], False),
+        "\n": (KEYCODES["ENTER"], False),
+    }
+    for ch in "abcdefghijklmnopqrstuvwxyz":
+        code = KEYCODES[ch.upper()]
+        km[ch] = (code, False)
+        km[ch.upper()] = (code, True)
+    for digit, shifted in [
+        ("1", "!"), ("2", "@"), ("3", "#"), ("4", "$"), ("5", "%"),
+        ("6", "^"), ("7", "&"), ("8", "*"), ("9", "("), ("0", ")"),
+    ]:
+        code = KEYCODES[digit]
+        km[digit] = (code, False)
+        km[shifted] = (code, True)
+    for normal, shifted, name in [
+        ("`", "~", "GRAVE"),
+        ("-", "_", "MINUS"),
+        ("=", "+", "EQUAL"),
+        ("[", "{", "LEFTBRACE"),
+        ("]", "}", "RIGHTBRACE"),
+        ("\\", "|", "BACKSLASH"),
+        (";", ":", "SEMICOLON"),
+        ("'", '"', "APOSTROPHE"),
+        (",", "<", "COMMA"),
+        (".", ">", "DOT"),
+        ("/", "?", "SLASH"),
+    ]:
+        code = KEYCODES[name]
+        km[normal] = (code, False)
+        km[shifted] = (code, True)
+    return km
+
+
+ASCII_KEYMAP = _build_ascii_keymap()
+
+
+def _session_env():
+    """Return environment with XDG_RUNTIME_DIR and WAYLAND_DISPLAY ensured for Wayland tools."""
+    env = os.environ.copy()
+    xdg = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    env["XDG_RUNTIME_DIR"] = xdg
+    if not env.get("WAYLAND_DISPLAY"):
+        try:
+            candidates = sorted(
+                name for name in os.listdir(xdg)
+                if name.startswith("wayland-") and not name.endswith(".lock")
+            )
+            for name in candidates:
+                full = os.path.join(xdg, name)
+                if os.path.exists(full):
+                    env["WAYLAND_DISPLAY"] = name
+                    break
+        except OSError:
+            pass
+    if not env.get("DBUS_SESSION_BUS_ADDRESS"):
+        bus = os.path.join(xdg, "bus")
+        if os.path.exists(bus):
+            env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={bus}"
+    return env
+
+
+def read_system_clipboard():
+    """Read plain text from the desktop clipboard (Wayland wl-paste, KDE Klipper, or X11)."""
+    env = _session_env()
+    # 1. Wayland wl-paste (wlr-data-control, supported by KWin Plasma 6)
+    if shutil.which("wl-paste"):
+        try:
+            res = subprocess.run(
+                ["wl-paste", "--no-newline", "--type", "text/plain"],
+                capture_output=True,
+                text=True,
+                timeout=0.8,
+                env=env,
+            )
+            if res.returncode == 0 and res.stdout:
+                return res.stdout
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    # 2. KDE Plasma Klipper D-Bus
+    for qdbus_bin in ("qdbus6", "qdbus-qt6", "qdbus"):
+        if shutil.which(qdbus_bin):
+            try:
+                res = subprocess.run(
+                    [qdbus_bin, "org.kde.klipper", "/klipper", "org.kde.klipper.klipper.getClipboardContents"],
+                    capture_output=True,
+                    text=True,
+                    timeout=0.8,
+                    env=env,
+                )
+                if res.returncode == 0 and res.stdout:
+                    # qdbus appends one trailing newline to string return values
+                    out = res.stdout[:-1] if res.stdout.endswith("\n") else res.stdout
+                    if out:
+                        return out
+            except (OSError, subprocess.SubprocessError):
+                pass
+            break
+
+    # 3. X11 fallback
+    for cmd in (["xclip", "-o", "-selection", "clipboard"], ["xsel", "-ob"]):
+        if shutil.which(cmd[0]):
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=0.8, env=env)
+                if res.returncode == 0 and res.stdout:
+                    return res.stdout
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+    return ""
+
+
+def clipboard_has_content():
+    """Check whether clipboard holds non-text data (e.g. an image) for Ctrl+V fallback."""
+    if shutil.which("wl-paste"):
+        try:
+            res = subprocess.run(
+                ["wl-paste", "--list-types"],
+                capture_output=True,
+                text=True,
+                timeout=0.6,
+                env=_session_env(),
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return True
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return False
 
 
 def resolve_code(key):
@@ -150,12 +285,12 @@ class InputInjector:
                 for m in mods:
                     self._emit_uinput(m, 1)
                 if mods:
-                    time.sleep(0.006)
+                    time.sleep(0.022)
                 self._emit_uinput(code, 1)
-                time.sleep(0.008)
+                time.sleep(0.016 if mods else 0.008)
                 self._emit_uinput(code, 0)
                 if mods:
-                    time.sleep(0.006)
+                    time.sleep(0.018)
                     for m in reversed(mods):
                         self._emit_uinput(m, 0)
                 return True, ""
@@ -171,6 +306,41 @@ class InputInjector:
                 if res.returncode != 0:
                     return False, (res.stderr or res.stdout).strip()
                 return True, ""
+            return False, self.error
+
+    def type_text(self, text):
+        """Type an ASCII string directly via /dev/uinput (works in terminals, browsers, and password fields)."""
+        with self.lock:
+            if self.backend == "uinput" and self.fd is not None:
+                shift_code = KEYCODES["LEFTSHIFT"]
+                shift_held = False
+                try:
+                    for ch in text:
+                        entry = ASCII_KEYMAP.get(ch)
+                        if entry is None:
+                            continue
+                        code, need_shift = entry
+                        if need_shift != shift_held:
+                            self._emit_uinput(shift_code, 1 if need_shift else 0)
+                            shift_held = need_shift
+                            time.sleep(0.014)
+                        self._emit_uinput(code, 1)
+                        time.sleep(0.005)
+                        self._emit_uinput(code, 0)
+                        time.sleep(0.005)
+                finally:
+                    if shift_held:
+                        time.sleep(0.010)
+                        self._emit_uinput(shift_code, 0)
+                return True, ""
+            if self.backend == "ydotool":
+                res = subprocess.run(
+                    ["ydotool", "type", "--key-delay", "6", "--", text],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                return res.returncode == 0, (res.stderr or "").strip()
             return False, self.error
 
     def set_key(self, code, down):
@@ -228,6 +398,7 @@ def run_screenshot(cmd_str, delay_ms=220):
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
+                env=_session_env(),
             )
         except OSError:
             pass
@@ -254,6 +425,7 @@ def make_handler(injector, server_ref, auto_state):
                 self._send_json(200, {
                     "ok": injector.backend != "none",
                     "backend": injector.backend,
+                    "version": DAEMON_VERSION,
                     "error": injector.error,
                     "pid": os.getpid(),
                 })
@@ -313,6 +485,29 @@ def make_handler(injector, server_ref, auto_state):
                     self._send_json(200 if ok else 500, {"ok": ok, "error": err})
                     return
                 self._send_json(400, {"ok": False, "error": "unknown action"})
+                return
+
+            if self.path == "/paste":
+                text = data.get("text")
+                if not isinstance(text, str) or len(text) == 0:
+                    text = read_system_clipboard()
+                if text:
+                    norm = text.replace("\r\n", "\n").replace("\r", "\n")
+                    all_ascii = all(ch in ASCII_KEYMAP for ch in norm)
+                    if all_ascii and len(norm) <= MAX_DIRECT_TYPE_CHARS:
+                        threading.Thread(target=injector.type_text, args=(norm,), daemon=True).start()
+                        self._send_json(200, {"ok": True, "mode": "typed", "length": len(norm)})
+                        return
+                    ok, err = injector.tap(KEYCODES["V"], [KEYCODES["LEFTCTRL"]])
+                    self._send_json(200 if ok else 500, {"ok": ok, "mode": "chord", "length": len(norm), "error": err})
+                    return
+
+                if clipboard_has_content():
+                    ok, err = injector.tap(KEYCODES["V"], [KEYCODES["LEFTCTRL"]])
+                    self._send_json(200 if ok else 500, {"ok": ok, "mode": "chord", "length": 0, "error": err})
+                    return
+
+                self._send_json(200, {"ok": True, "mode": "empty", "length": 0})
                 return
 
             if self.path == "/action":

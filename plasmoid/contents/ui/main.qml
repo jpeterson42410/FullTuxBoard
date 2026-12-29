@@ -21,12 +21,26 @@ PlasmoidItem {
     property bool backendOnline: false
     property string backendMode: "starting"
     property string backendError: ""
+    property string pasteStatus: ""
     property int autoSeq: 0
     property bool autoPollRunning: false
 
+    readonly property string expectedDaemonVersion: "1.1.0"
     readonly property int daemonPort: Plasmoid.configuration.daemonPort || 47291
     readonly property string daemonUrl: "http://127.0.0.1:" + daemonPort
     readonly property string helperScriptPath: decodeURIComponent(String(Qt.resolvedUrl("../scripts/fullboard-uinput.py")).replace(/^file:\/\//, ""))
+
+    // Hidden TextEdit for reliable Wayland QClipboard access inside plasmashell
+    TextEdit {
+        id: clipBridge
+        visible: false
+    }
+
+    function readClipboardText() {
+        clipBridge.text = ""
+        clipBridge.paste()
+        return clipBridge.text || ""
+    }
 
     // Clicking the panel icon directly toggles the Wayland overlay instead of opening a Plasma popup
     activationTogglesExpanded: false
@@ -58,6 +72,12 @@ PlasmoidItem {
             if (xhr.status === 200) {
                 try {
                     const res = JSON.parse(xhr.responseText)
+                    if (res.version !== root.expectedDaemonVersion) {
+                        // Hot-upgrade an older running daemon automatically
+                        postJson("/shutdown", {})
+                        upgradeRestartTimer.restart()
+                        return
+                    }
                     root.backendOnline = !!res.ok
                     root.backendMode = res.backend || "none"
                     root.backendError = res.error || ""
@@ -139,6 +159,58 @@ PlasmoidItem {
             code: code,
             mods: mods
         })
+        clearOneShotModifiers()
+    }
+
+    function showPasteStatus(label) {
+        root.pasteStatus = label
+        pasteStatusTimer.restart()
+    }
+
+    function performCopy() {
+        if (root.shiftState > 0) {
+            sendChord("C", ["LEFTCTRL", "LEFTSHIFT"])
+        } else {
+            sendChord("C", ["LEFTCTRL"])
+        }
+    }
+
+    function performPaste() {
+        if (!root.backendOnline) {
+            launchHelperDaemon()
+        }
+        // Holding/arming Shift + Paste sends Ctrl+Shift+V directly (native terminal paste)
+        if (root.shiftState > 0) {
+            sendChord("V", ["LEFTCTRL", "LEFTSHIFT"])
+            showPasteStatus("Pasted")
+            return
+        }
+
+        const clipText = readClipboardText()
+        const xhr = new XMLHttpRequest()
+        xhr.open("POST", root.daemonUrl + "/paste")
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.setRequestHeader("X-FullBoard", "1")
+        xhr.timeout = 2000
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (xhr.status === 200) {
+                try {
+                    const res = JSON.parse(xhr.responseText)
+                    if (res.mode === "empty") {
+                        showPasteStatus("Empty")
+                    } else {
+                        showPasteStatus("Pasted")
+                    }
+                    return
+                } catch (e) {}
+                showPasteStatus("Pasted")
+            } else {
+                // Fallback if daemon is still restarting
+                sendChord("V", ["LEFTCTRL"])
+            }
+        }
+        xhr.send(JSON.stringify({ text: clipText }))
         clearOneShotModifiers()
     }
 
@@ -241,6 +313,20 @@ PlasmoidItem {
     }
 
     Timer {
+        id: upgradeRestartTimer
+        interval: 350
+        repeat: false
+        onTriggered: root.launchHelperDaemon()
+    }
+
+    Timer {
+        id: pasteStatusTimer
+        interval: 1200
+        repeat: false
+        onTriggered: root.pasteStatus = ""
+    }
+
+    Timer {
         id: periodicHealthTimer
         interval: root.keyboardOpen ? 5000 : 30000
         running: true
@@ -277,6 +363,7 @@ PlasmoidItem {
         backendOnline: root.backendOnline
         backendMode: root.backendMode
         backendError: root.backendError
+        pasteStatus: root.pasteStatus
 
         onKeyTap: function(code, isLetter) {
             root.sendKeyTap(code, isLetter)
@@ -300,10 +387,10 @@ PlasmoidItem {
             root.triggerScreenshot()
         }
         onTriggerCopy: {
-            root.sendChord("C", ["LEFTCTRL"])
+            root.performCopy()
         }
         onTriggerPaste: {
-            root.sendChord("V", ["LEFTCTRL"])
+            root.performPaste()
         }
         onTriggerCalc: {
             root.launchCalc()

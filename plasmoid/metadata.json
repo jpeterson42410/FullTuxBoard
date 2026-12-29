@@ -12,7 +12,7 @@
         "Id": "org.fullboard.plasmoid",
         "License": "MIT",
         "Name": "FullTuxBoard",
-        "Version": "1.0.0",
+        "Version": "1.0.1",
         "Website": "https://github.com/jpeterson42410/FullTuxBoard"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
