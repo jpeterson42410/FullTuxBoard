@@ -1,0 +1,52 @@
+name: Release FullTuxBoard
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package-plasmoid:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify Python & Shell syntax
+        run: |
+          python3 -m py_compile plasmoid/contents/scripts/fullboard-uinput.py plasmoid/contents/scripts/fullboard-im-bridge.py
+          bash -n install.sh uninstall.sh package.sh deploy/enable-autopopup.sh deploy/disable-autopopup.sh
+      - name: Package FullTuxBoard-Plasma.plasmoid
+        run: |
+          chmod +x plasmoid/contents/scripts/*.py
+          python3 - <<'EOF'
+          import os, zipfile
+          os.makedirs("dist", exist_ok=True)
+          src = "plasmoid"
+          with zipfile.ZipFile("dist/FullTuxBoard-Plasma.plasmoid", "w", zipfile.ZIP_DEFLATED) as zf:
+              for dp, _, fns in os.walk(src):
+                  if "__pycache__" in dp:
+                      continue
+                  for f in sorted(fns):
+                      if f.endswith(".pyc"):
+                          continue
+                      full = os.path.join(dp, f)
+                      zf.write(full, os.path.relpath(full, src))
+          EOF
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/FullTuxBoard-Plasma.plasmoid --clobber
+          else
+            gh release create "$TAG" dist/FullTuxBoard-Plasma.plasmoid \
+              --title "FullTuxBoard ${TAG}" \
+              --generate-notes
+          fi

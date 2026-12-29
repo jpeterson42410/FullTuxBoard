@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Jpeterson42410"
+            }
+        ],
+        "Category": "Utilities",
+        "Description": "Full-size ANSI + Numpad touch virtual keyboard for KDE Plasma 6 (Wayland) featuring Super-Tux, icon-first Media/Fn row, Copy/Paste, Calc, NumLock arrow mode, Spectacle screenshot key, and KWin auto-popup",
+        "Icon": "contents/images/fullboard.svg",
+        "Id": "org.fullboard.plasmoid",
+        "License": "MIT",
+        "Name": "FullTuxBoard",
+        "Version": "1.0.0",
+        "Website": "https://github.com/jpeterson42410/FullTuxBoard"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

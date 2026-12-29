@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="keyboardHeight" type="Int">
+      <default>360</default>
+    </entry>
+    <entry name="opacityPercent" type="Int">
+      <default>95</default>
+    </entry>
+    <entry name="dockMode" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="defaultNumLock" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="screenshotCmd" type="String">
+      <default>spectacle</default>
+    </entry>
+    <entry name="daemonPort" type="Int">
+      <default>47291</default>
+    </entry>
+  </group>
+</kcfg>
