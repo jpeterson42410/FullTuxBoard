@@ -5,19 +5,30 @@ set -euo pipefail
 # automatically hands back to your stock Plasma lock-screen keyboard
 # (plasma-keyboard or maliit-keyboard) whenever the screen is locked.
 
-PLASMOID_DIR="${HOME}/.local/share/plasma/plasmoids/org.fullboard.plasmoid"
+PLASMOID_DIR=""
+for cand_dir in \
+    "${HOME}/.local/share/plasma/plasmoids/org.fullboard.plasmoid" \
+    "/usr/share/plasma/plasmoids/org.fullboard.plasmoid"; do
+    if [ -f "${cand_dir}/contents/scripts/fullboard-im-bridge.py" ]; then
+        PLASMOID_DIR="${cand_dir}"
+        break
+    fi
+done
+
 BRIDGE_SCRIPT="${PLASMOID_DIR}/contents/scripts/fullboard-im-bridge.py"
 APP_DIR="${HOME}/.local/share/applications"
 BIN_DIR="${HOME}/.local/bin"
 SERVICE_DIR="${HOME}/.config/systemd/user"
 DESKTOP_FILE="${APP_DIR}/org.fullboard.keyboard.desktop"
 
-if [ ! -f "${BRIDGE_SCRIPT}" ]; then
-    echo "Error: FullTuxBoard widget must be installed first (${BRIDGE_SCRIPT} not found)." >&2
+if [ -z "${PLASMOID_DIR}" ] || [ ! -f "${BRIDGE_SCRIPT}" ]; then
+    echo "Error: FullTuxBoard widget must be installed first (fullboard-im-bridge.py not found in ~/.local/share or /usr/share)." >&2
     exit 1
 fi
 
-chmod +x "${PLASMOID_DIR}/contents/scripts/"*.py
+if [ -w "${PLASMOID_DIR}/contents/scripts" ]; then
+    chmod +x "${PLASMOID_DIR}/contents/scripts/"*.py
+fi
 mkdir -p "${APP_DIR}" "${BIN_DIR}" "${SERVICE_DIR}"
 
 # Detect stock lock-screen keyboard fallback
