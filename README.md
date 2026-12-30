@@ -23,13 +23,20 @@ Full-size ANSI + Numpad touchscreen virtual keyboard for **KDE Plasma 6 (Wayland
 
 ## Install
 
-### Option A: From `.plasmoid` Release
+### Option A: Fedora Linux (COPR — Recommended)
+Installs the KDE Plasma 6 widget, `/dev/uinput` udev rule, and `fulltuxboard-enable-autopopup` / `fulltuxboard-disable-autopopup` commands:
+```bash
+sudo dnf copr enable valhallatechrecovery/vtr-plasma-tools
+sudo dnf install fulltuxboard
+```
+
+### Option B: From `.plasmoid` Release
 Download `FullTuxBoard-Plasma.plasmoid` from [Releases](https://github.com/jpeterson42410/FullTuxBoard/releases) and install:
 ```bash
 kpackagetool6 --type Plasma/Applet -i FullTuxBoard-Plasma.plasmoid
 ```
 
-### Option B: From Source
+### Option C: From Source
 ```bash
 ./install.sh
 ```
@@ -38,9 +45,10 @@ Then right-click your KDE panel → **Add or Manage Widgets** → search **FullT
 
 ### Enable Auto-Popup on Text Fields (Wayland)
 ```bash
-./deploy/enable-autopopup.sh
+fulltuxboard-enable-autopopup   # if installed via Fedora COPR
+# or from source: ./deploy/enable-autopopup.sh
 ```
-To disable later: `./deploy/disable-autopopup.sh`.
+To disable later: `fulltuxboard-disable-autopopup` (or `./deploy/disable-autopopup.sh`).
 
 ### Note on `/dev/uinput` Permissions
 On Fedora KDE Plasma 6, `/dev/uinput` is already writable by the logged-in user (via `40-kdeconnect-uinput.rules`). On minimal systems without KDE Connect:
